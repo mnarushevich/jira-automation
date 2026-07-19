@@ -8,15 +8,23 @@ services:
       MYSQL_PASSWORD: jira_notifier
       MYSQL_ROOT_PASSWORD: local-development-only
     ports:
-      - "127.0.0.1:3306:3306"
+      - "127.0.0.1:33067:3306"
     volumes:
       - jira-notifier-mysql:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-plocal-development-only"]
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "localhost",
+          "-uroot",
+          "-plocal-development-only",
+        ]
       interval: 5s
       timeout: 5s
       retries: 20
 
 volumes:
   jira-notifier-mysql:
-
