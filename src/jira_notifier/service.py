@@ -7,6 +7,7 @@ from collections.abc import Callable
 from jira_notifier.database import TicketRepository
 from jira_notifier.domain import JiraIssue
 from jira_notifier.notifier import Notifier
+from jira_notifier.workflow import AnalysisScheduler
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,8 @@ class AssignmentNotifierService:
         jql: str,
         poll_interval_seconds: float,
         notify_on_initial_sync: bool,
+        auto_analyze: bool = False,
+        analysis_scheduler: AnalysisScheduler | None = None,
     ) -> None:
         self._search_issues = search_issues
         self._repository = repository
@@ -30,12 +33,15 @@ class AssignmentNotifierService:
         self._jql = jql
         self._poll_interval_seconds = poll_interval_seconds
         self._notify_on_initial_sync = notify_on_initial_sync
+        self._auto_analyze = auto_analyze
+        self._analysis_scheduler = analysis_scheduler
 
     def poll_once(self) -> int:
         issues = self._search_issues(self._jql)
         self._repository.synchronize(
             issues,
             notify_on_initial_sync=self._notify_on_initial_sync,
+            auto_analyze=self._auto_analyze,
         )
 
         sent = 0
@@ -54,6 +60,9 @@ class AssignmentNotifierService:
             self._repository.mark_notified(ticket.issue_key)
             sent += 1
             logger.info("Notified for newly assigned Jira ticket %s", ticket.issue_key)
+
+        if self._analysis_scheduler is not None:
+            self._analysis_scheduler.schedule_pending()
 
         logger.info(
             "Jira poll completed: %d assigned ticket(s), %d notification(s)",

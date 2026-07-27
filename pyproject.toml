@@ -3,9 +3,9 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "jira-assignment-notifier"
-version = "0.1.0"
-description = "Poll Jira for newly assigned tickets and show macOS notifications."
+name = "jira-codex"
+version = "0.2.0"
+description = "Poll Jira and run isolated Codex analysis and implementation workflows."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -23,7 +23,7 @@ dev = [
 ]
 
 [project.scripts]
-jira-notifier = "jira_notifier.main:main"
+jira-codex = "jira_notifier.main:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/jira_notifier"]
@@ -38,4 +38,3 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
-
