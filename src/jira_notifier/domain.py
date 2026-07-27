@@ -11,3 +11,17 @@ class JiraIssue:
     status: str
     assignee_account_id: str | None
     updated_at: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class JiraIssueDetails:
+    issue_id: str
+    key: str
+    summary: str
+    description_markdown: str
+    status: str
+    issue_type: str
+    priority: str
+    assignee_account_id: str | None
+    labels: tuple[str, ...]
+    updated_at: str | None

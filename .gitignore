@@ -1,6 +1,7 @@
 .env
 .venv/
 .history/
+.processing/
 __pycache__/
 *.py[cod]
 .pytest_cache/
