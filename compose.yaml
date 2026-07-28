@@ -7,7 +7,7 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-jira_codex}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-jira_codex_root}
     ports:
-      - "${MYSQL_PORT:-33067}:3306"
+      - "127.0.0.1:${MYSQL_PORT:-33067}:3306"
     volumes:
       - jira-codex-mysql:/var/lib/mysql
     healthcheck:

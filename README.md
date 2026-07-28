@@ -65,6 +65,119 @@ distributing it to other Macs.
 If Command Line Tools reports that its compiler and SDK do not match, update Xcode/Command Line
 Tools so the compiler and SDK come from the same release before building.
 
+## Set up on another Mac
+
+A Git clone contains the source code, not an installed macOS application. Build the app on each
+Mac where you want to run it.
+
+### 1. Install prerequisites
+
+The new Mac must run macOS 14 or newer. Install Apple Command Line Tools:
+
+```bash
+xcode-select --install
+```
+
+Install Docker Desktop, Git, and the Codex CLI, then authenticate the Codex CLI. Verify the
+required tools:
+
+```bash
+swift --version
+git --version
+docker --version
+codex --version
+```
+
+### 2. Clone and build Jira Codex
+
+```bash
+git clone <repository-url>
+cd jira-automation
+./scripts/build-app.sh
+```
+
+The packaged application is created at:
+
+```text
+dist/Jira Codex.app
+```
+
+Install it in Applications:
+
+```bash
+ditto "dist/Jira Codex.app" "/Applications/Jira Codex.app"
+```
+
+Open `/Applications/Jira Codex.app`. Because the local development build is ad-hoc signed rather
+than notarized, macOS may require you to right-click the app and select **Open** on its first
+launch.
+
+### 3. Start a local MySQL database
+
+From the cloned repository:
+
+```bash
+docker compose up -d mysql
+docker compose ps
+```
+
+The default `compose.yaml` connection is:
+
+```text
+Host:      127.0.0.1
+Port:      33067
+Database:  jira_codex
+Username:  jira_codex
+Password:  jira_codex
+TLS:       off
+```
+
+Port `33067` avoids conflicts with another MySQL server that may already use port `3306`. To expose
+the container on port `3306` instead:
+
+```bash
+MYSQL_PORT=3306 docker compose up -d mysql
+```
+
+### 4. Configure the application
+
+Open **Jira Codex → Settings** and configure:
+
+- Jira Cloud URL, Atlassian email, API token, and JQL;
+- MySQL host, port, database, username, password, and TLS setting;
+- absolute path to the repository Codex should analyze and modify;
+- repository default branch;
+- Codex executable name or absolute path;
+- worktree, report, and log directories.
+
+Saving Settings tests the database connection and automatically creates or migrates the required
+MySQL tables.
+
+### 5. Understand what is not copied by Git
+
+Cloning the repository does not transfer:
+
+- the local MySQL Docker volume or its ticket history;
+- Jira and MySQL credentials stored in macOS Keychain;
+- application settings stored in macOS UserDefaults;
+- generated reports and logs;
+- existing Git worktrees.
+
+When using a cloud MySQL database, configure the same cloud connection on the new Mac. When moving
+a local database, export it with `mysqldump` on the old Mac and import it into MySQL on the new Mac.
+Copy reports or logs separately only when you need their history; create new worktrees through the
+app rather than copying old ones.
+
+### 6. Install future updates
+
+After pulling new source changes, quit Jira Codex, rebuild it, and replace the installed app:
+
+```bash
+git pull
+./scripts/build-app.sh
+ditto "dist/Jira Codex.app" "/Applications/Jira Codex.app"
+```
+
 ## Start MySQL in Docker
 
 For local development, start the included MySQL service:
@@ -78,7 +191,7 @@ Its default app credentials are:
 
 ```text
 Host:      127.0.0.1
-Port:      3306
+Port:      33067
 Database:  jira_codex
 Username:  jira_codex
 Password:  jira_codex

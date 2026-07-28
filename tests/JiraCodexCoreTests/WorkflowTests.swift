@@ -12,8 +12,8 @@ struct WorkflowTests {
             ) == "codex/PROJ-123-allow-cafe-users-to-configure-notification"
         )
         #expect(
-            GitWorktreeManager.branchName(issueKey: "PROJ-1", summary: "🔥"),
-            == "codex/PROJ-1"
+            GitWorktreeManager.branchName(issueKey: "PROJ-1", summary: "🔥")
+                == "codex/PROJ-1"
         )
     }
 
