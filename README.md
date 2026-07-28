@@ -24,7 +24,7 @@ You click Approve & Implement
                 ↓
 Revalidate Jira ticket and repository versions
                 ↓
-Create codex/<ticket>-<summary> worktree
+Create a <ticket-key> branch and isolated worktree
                 ↓
 Resume Codex with write access inside that worktree only
                 ↓
@@ -263,6 +263,9 @@ executable, and exit code.
 - Use **Stop** for one process or **Stop All** for every app-managed process.
 - Use **Reveal Event Log** or **Reveal Diagnostics** to open the underlying files in Finder.
 - Use **Clear Finished** to remove completed history from the process center.
+
+Different Jira tickets can analyze or implement concurrently. The app prevents overlapping Analyze
+and Approve operations only when they target the same ticket.
 
 Stopping first sends a graceful termination signal to the selected Codex process and its child
 processes. Processes that do not exit within three seconds are force-stopped. **Stop All** affects

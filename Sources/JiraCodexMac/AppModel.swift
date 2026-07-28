@@ -13,7 +13,7 @@ final class AppModel: ObservableObject {
     @Published var isPolling = false
     @Published var isSavingSettings = false
     @Published var runningAnalysisKeys = Set<String>()
-    @Published var runningImplementationKey: String?
+    @Published var runningImplementationKeys = Set<String>()
     @Published var managedProcesses: [ManagedProcessSnapshot] = []
     @Published var isProcessCenterPresented = false
     @Published var selectedProcessID: UUID?
@@ -27,8 +27,6 @@ final class AppModel: ObservableObject {
     private var store: (any TicketStoring)?
     private var service: AutomationService?
     private var pollingTask: Task<Void, Never>?
-    private var analysisQueue: [(key: String, force: Bool)] = []
-    private var analysisWorker: Task<Void, Never>?
     private var processMonitorTask: Task<Void, Never>?
     private var hasStarted = false
 
@@ -67,7 +65,7 @@ final class AppModel: ObservableObject {
         if presentedError != nil {
             return "exclamationmark.triangle"
         }
-        if isPolling || !runningAnalysisKeys.isEmpty || runningImplementationKey != nil {
+        if isPolling || !runningAnalysisKeys.isEmpty || !runningImplementationKeys.isEmpty {
             return "arrow.trianglehead.2.clockwise.rotate.90"
         }
         return "checklist"
@@ -235,8 +233,14 @@ final class AppModel: ObservableObject {
     }
 
     func approve(_ ticket: Ticket) {
-        guard runningImplementationKey == nil, let service else { return }
-        runningImplementationKey = ticket.key
+        guard
+            !runningAnalysisKeys.contains(ticket.key),
+            !runningImplementationKeys.contains(ticket.key),
+            let service
+        else {
+            return
+        }
+        runningImplementationKeys.insert(ticket.key)
         statusMessage = "Implementing \(ticket.key) in an isolated worktree…"
         Task {
             do {
@@ -250,7 +254,7 @@ final class AppModel: ObservableObject {
             } catch {
                 handleWorkflowError(error)
             }
-            runningImplementationKey = nil
+            runningImplementationKeys.remove(ticket.key)
             await reloadTickets()
         }
     }
@@ -373,38 +377,28 @@ final class AppModel: ObservableObject {
     private func enqueueAnalysis(key: String, force: Bool) {
         guard
             !runningAnalysisKeys.contains(key),
-            !analysisQueue.contains(where: { $0.key == key })
+            !runningImplementationKeys.contains(key),
+            let service
         else {
             return
         }
-        analysisQueue.append((key, force))
-        startAnalysisWorkerIfNeeded()
-    }
-
-    private func startAnalysisWorkerIfNeeded() {
-        guard analysisWorker == nil else { return }
-        analysisWorker = Task {
-            while !analysisQueue.isEmpty {
-                let job = analysisQueue.removeFirst()
-                guard let service else { break }
-                runningAnalysisKeys.insert(job.key)
-                statusMessage = "Analyzing \(job.key)…"
-                do {
-                    let report = try await service.analyze(
-                        issueKey: job.key,
-                        force: job.force,
-                        settings: settings,
-                        token: tokenDraft
-                    )
-                    statusMessage = "Analysis ready: \(report.lastPathComponent)"
-                    presentedError = nil
-                } catch {
-                    handleWorkflowError(error)
-                }
-                runningAnalysisKeys.remove(job.key)
-                await reloadTickets()
+        runningAnalysisKeys.insert(key)
+        statusMessage = "Analyzing \(key)…"
+        Task {
+            do {
+                let report = try await service.analyze(
+                    issueKey: key,
+                    force: force,
+                    settings: settings,
+                    token: tokenDraft
+                )
+                statusMessage = "Analysis ready for \(key): \(report.lastPathComponent)"
+                presentedError = nil
+            } catch {
+                handleWorkflowError(error)
             }
-            analysisWorker = nil
+            runningAnalysisKeys.remove(key)
+            await reloadTickets()
         }
     }
 

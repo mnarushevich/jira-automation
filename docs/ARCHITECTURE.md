@@ -32,7 +32,7 @@ SwiftUI dashboard + menu bar
       |
  explicit local approval
       v
- codex/* Git worktree
+ <ticket-key> Git worktree
       |
       v
  Workspace-write Codex implementation
@@ -75,19 +75,22 @@ Before implementation the app verifies:
 1. analysis completed and its report and Codex thread still exist;
 2. the issue is still assigned to the authenticated Jira user;
 3. the issue is not in the Done status category;
-4. Jira's `updated` value matches the analyzed version;
+4. the current requirements fingerprint matches the analyzed requirements;
 5. the configured base branch commit matches the analyzed repository commit;
 6. the worktree is below the app-owned worktree root;
-7. the branch starts with `codex/`;
-8. no other implementation is currently running.
+7. the branch name exactly matches the validated Jira ticket key;
+8. no other Analyze or Approve operation is running for the same ticket.
 
 If fetching `origin` advances the configured base branch, approval stops and requires a new
 analysis. This prevents implementation against repository state the plan never inspected.
 
+Jobs for different Jira tickets may run concurrently. The per-ticket workflow guard prevents
+duplicate or conflicting operations for one issue while allowing independent Codex processes for
+other issues.
+
 ## Deliberate first-release limits
 
 - One Jira site, one JQL scope, and one repository.
-- One implementation job at a time.
 - Attachments are not downloaded.
 - The app does not alter Jira, commit, push, merge, deploy, or open pull requests.
 - Polling runs while the app is running. Install the packaged app and enable Launch at Login for

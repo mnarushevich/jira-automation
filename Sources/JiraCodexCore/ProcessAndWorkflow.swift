@@ -376,8 +376,8 @@ public struct GitWorktreeManager: Sendable {
             throw JiraCodexError.workflow("The worktree path escaped the configured root.")
         }
         let branch = Self.branchName(issueKey: issueKey, summary: summary)
-        guard branch.hasPrefix("codex/") else {
-            throw JiraCodexError.workflow("Generated branches must start with codex/.")
+        guard branch == issueKey else {
+            throw JiraCodexError.workflow("Generated branch must match the Jira ticket key.")
         }
 
         let existingWorktree = try await worktreePath(for: branch)
@@ -446,20 +446,8 @@ public struct GitWorktreeManager: Sendable {
         }
     }
 
-    public static func branchName(issueKey: String, summary: String) -> String {
-        let slug = summary
-            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
-            .lowercased()
-            .replacingOccurrences(
-                of: "[^a-z0-9]+",
-                with: "-",
-                options: .regularExpression
-            )
-            .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
-        let suffix = String(slug.prefix(42)).trimmingCharacters(
-            in: CharacterSet(charactersIn: "-")
-        )
-        return suffix.isEmpty ? "codex/\(issueKey)" : "codex/\(issueKey)-\(suffix)"
+    public static func branchName(issueKey: String, summary _: String) -> String {
+        issueKey
     }
 
     private func worktreePath(for branch: String) async throws -> URL? {
@@ -757,7 +745,8 @@ public actor AutomationService {
     private let runner: ProcessRunner
     private let notifier: NativeNotifier
     private let audit: AuditLogger
-    private var implementationInProgress = false
+    private let repositoryGate = RepositoryOperationGate()
+    private var activeWorkflowKeys = Set<String>()
 
     public init(
         store: any TicketStoring,
@@ -825,6 +814,8 @@ public actor AutomationService {
         token: String
     ) async throws -> URL {
         try validateIssueKey(issueKey)
+        try beginWorkflow(issueKey: issueKey)
+        defer { endWorkflow(issueKey: issueKey) }
         await audit.log("analysis started issue=\(issueKey)")
         let jira = try makeJira(settings: settings, token: token)
         let details = try await jira.issue(key: issueKey)
@@ -841,7 +832,15 @@ public actor AutomationService {
                 fetchBeforeImplementation: settings.fetchBeforeImplementation,
                 runner: runner
             )
-            let commit = try await worktrees.repositoryCommit()
+            await repositoryGate.acquire()
+            let commit: String
+            do {
+                commit = try await worktrees.repositoryCommit()
+                await repositoryGate.release()
+            } catch {
+                await repositoryGate.release()
+                throw error
+            }
             let reportDirectory = try paths.reportDirectory(
                 repositoryName: repositoryURL.lastPathComponent,
                 issueKey: issueKey
@@ -885,14 +884,9 @@ public actor AutomationService {
         token: String
     ) async throws -> URL {
         try validateIssueKey(issueKey)
+        try beginWorkflow(issueKey: issueKey)
+        defer { endWorkflow(issueKey: issueKey) }
         await audit.log("implementation started issue=\(issueKey)")
-        guard !implementationInProgress else {
-            throw JiraCodexError.workflow(
-                "Another implementation is already running. Wait for it to finish."
-            )
-        }
-        implementationInProgress = true
-        defer { implementationInProgress = false }
 
         guard let ticket = try await store.ticket(key: issueKey) else {
             throw JiraCodexError.workflow("Analyze \(issueKey) before approving it.")
@@ -947,11 +941,19 @@ public actor AutomationService {
             fetchBeforeImplementation: settings.fetchBeforeImplementation,
             runner: runner
         )
-        let worktree = try await manager.prepare(
-            issueKey: issueKey,
-            summary: details.summary,
-            expectedBaseCommit: analyzedCommit
-        )
+        await repositoryGate.acquire()
+        let worktree: Worktree
+        do {
+            worktree = try await manager.prepare(
+                issueKey: issueKey,
+                summary: details.summary,
+                expectedBaseCommit: analyzedCommit
+            )
+            await repositoryGate.release()
+        } catch {
+            await repositoryGate.release()
+            throw error
+        }
         let reportDirectory = try paths.reportDirectory(
             repositoryName: repositoryURL.lastPathComponent,
             issueKey: issueKey
@@ -1002,6 +1004,19 @@ public actor AutomationService {
         }
     }
 
+    private func beginWorkflow(issueKey: String) throws {
+        guard !activeWorkflowKeys.contains(issueKey) else {
+            throw JiraCodexError.workflow(
+                "Another Analyze or Approve operation is already running for \(issueKey)."
+            )
+        }
+        activeWorkflowKeys.insert(issueKey)
+    }
+
+    private func endWorkflow(issueKey: String) {
+        activeWorkflowKeys.remove(issueKey)
+    }
+
     private func makeJira(settings: AppSettings, token: String) throws -> JiraClient {
         guard settings.isComplete, let url = URL(string: settings.normalizedBaseURL) else {
             throw JiraCodexError.invalidConfiguration(
@@ -1041,6 +1056,29 @@ public func validateIssueKey(_ issueKey: String) throws -> String {
         )
     }
     return issueKey
+}
+
+private actor RepositoryOperationGate {
+    private var isLocked = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func acquire() async {
+        if !isLocked {
+            isLocked = true
+            return
+        }
+        await withCheckedContinuation { continuation in
+            waiters.append(continuation)
+        }
+    }
+
+    func release() {
+        if waiters.isEmpty {
+            isLocked = false
+        } else {
+            waiters.removeFirst().resume()
+        }
+    }
 }
 
 private extension String {

@@ -58,7 +58,7 @@ struct CoreChecks {
             GitWorktreeManager.branchName(
                 issueKey: "PROJ-1",
                 summary: "Native macOS automation!"
-            ) == "codex/PROJ-1-native-macos-automation",
+            ) == "PROJ-1",
             "safe branch generation"
         )
         do {
@@ -365,7 +365,7 @@ struct CoreChecks {
                 expectedBaseCommit: commit
             )
             expect(
-                worktree.branchName == "codex/PROJ-3-native-workflow",
+                worktree.branchName == "PROJ-3",
                 "Git worktree branch"
             )
             expect(

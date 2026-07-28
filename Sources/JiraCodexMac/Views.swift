@@ -56,7 +56,7 @@ struct ContentView: View {
                     if
                         model.isPolling
                             || !model.runningAnalysisKeys.isEmpty
-                            || model.runningImplementationKey != nil
+                            || !model.runningImplementationKeys.isEmpty
                     {
                         ProgressView().controlSize(.small)
                     }
@@ -207,7 +207,8 @@ private struct TicketDetail: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(
-                "This creates a codex/ branch and isolated worktree, then resumes Codex with "
+                "This creates a branch named \(ticket.key) and an isolated worktree, then "
+                    + "resumes Codex with "
                     + "write access inside that worktree. It will not push, merge, deploy, or modify Jira."
             )
         }
@@ -259,13 +260,17 @@ private struct TicketDetail: View {
                     Button("Reanalyze") {
                         model.analyze(ticket, force: true)
                     }
-                    .disabled(model.runningAnalysisKeys.contains(ticket.key))
+                    .disabled(
+                        model.runningAnalysisKeys.contains(ticket.key)
+                            || model.runningImplementationKeys.contains(ticket.key)
+                    )
                 } else {
                     Button(ticket.analysisStatus == .failed ? "Retry Analysis" : "Analyze") {
                         model.analyze(ticket, force: ticket.analysisStatus == .failed)
                     }
                     .disabled(
                         model.runningAnalysisKeys.contains(ticket.key)
+                            || model.runningImplementationKeys.contains(ticket.key)
                             || ticket.analysisStatus == .running
                     )
                 }
@@ -303,7 +308,8 @@ private struct TicketDetail: View {
                     }
                     .disabled(
                         ticket.analysisStatus != .completed
-                            || model.runningImplementationKey != nil
+                            || model.runningAnalysisKeys.contains(ticket.key)
+                            || model.runningImplementationKeys.contains(ticket.key)
                             || !ticket.currentlyAssigned
                     )
                     if let worktree = ticket.worktreePath {
