@@ -1,6 +1,7 @@
 .env
 .venv/
 .history/
+.idea
 .processing/
 __pycache__/
 *.py[cod]
@@ -12,4 +13,7 @@ htmlcov/
 dist/
 build/
 *.egg-info/
-
+.build/
+.build-cache/
+.build*/
+.swiftpm/
